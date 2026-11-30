@@ -1,8 +1,15 @@
 # frozen_string_literal: true
 
 describe RobotMcp::Tools do
-  def request_context(user)
-    instance_double(DiscourseMcp::RequestContext, user:, user_id: user.id, guardian: user.guardian)
+  def request_context(user, private_messages: false)
+    instance_double(
+      DiscourseMcp::RequestContext,
+      :user => user,
+      :user_id => user.id,
+      :guardian => user.guardian,
+      :has_scopes? => private_messages,
+      :result_fits? => true,
+    )
   end
 
   fab!(:it_group, :group)
@@ -29,8 +36,8 @@ describe RobotMcp::Tools do
     it_group.add(member)
   end
 
-  def call(mod, user, args)
-    mod.call(arguments: args, request_context: request_context(user))
+  def call(mod, user, args, **context)
+    mod.call(arguments: args, request_context: request_context(user, **context))
   end
 
   def structured(result)
@@ -160,6 +167,196 @@ describe RobotMcp::Tools do
           },
         )
       }.to raise_error(DiscourseMcp::ToolError)
+    end
+  end
+
+  describe "images" do
+    fab!(:image) { Fabricate(:image_upload, width: 100, height: 50, original_filename: "greska.png") }
+
+    # The image fabricators change sha1 in memory after create; reload so short_url matches the DB.
+    def attach(upload, post)
+      upload.reload
+      Fabricate(:upload_reference, upload: upload, target: post)
+      upload
+    end
+
+    def read_image(user, args, **context)
+      call(RobotMcp::Tools::ReadImage, user, args, **context)
+    end
+
+    it "returns an image from a post the user can see" do
+      attach(image, general_post)
+      out = read_image(member, { "upload" => image.short_url })
+      text, picture = out[:content]
+      expect(text[:type]).to eq("text")
+      expect(JSON.parse(text[:text])["post_id"]).to eq(general_post.id)
+      expect(picture[:type]).to eq("image")
+      expect(picture[:mimeType]).to eq("image/png")
+      expect(Base64.strict_decode64(picture[:data]).byteslice(0, 8)).to eq("\x89PNG\r\n\x1A\n".b)
+      expect(out[:structuredContent][:resized]).to eq(false)
+    end
+
+    it "finds the upload by its forum URL and checks post_id" do
+      attach(image, general_post)
+      out = read_image(member, { "upload" => image.url, "post_id" => general_post.id })
+      expect(out[:content].last[:type]).to eq("image")
+
+      other = Fabricate(:post, topic: general_topic)
+      expect { read_image(member, { "upload" => image.short_url, "post_id" => other.id }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+    end
+
+    it "refuses images from hidden categories" do
+      attach(image, hidden_post)
+      expect { read_image(member, { "upload" => image.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+    end
+
+    it "refuses images from deleted posts" do
+      attach(image, general_post)
+      general_post.trash!
+      expect { read_image(member, { "upload" => image.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+    end
+
+    it "refuses images from private messages without the private-messages scope" do
+      pm_post = Fabricate(:private_message_post, user: member)
+      attach(image, pm_post)
+      expect { read_image(member, { "upload" => image.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+      out = read_image(member, { "upload" => image.short_url }, private_messages: true)
+      expect(out[:content].last[:type]).to eq("image")
+    end
+
+    it "is only for the allowed groups" do
+      attach(image, general_post)
+      expect { read_image(outsider, { "upload" => image.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+    end
+
+    it "refuses files that are not images" do
+      pdf = Fabricate(:upload, extension: "pdf", original_filename: "racun.pdf")
+      attach(pdf, general_post)
+      expect { read_image(member, { "upload" => pdf.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+        /nije slika/,
+      )
+    end
+
+    it "downsizes large images" do
+      large = Fabricate(:image_upload, width: 3000, height: 1500)
+      attach(large, general_post)
+      out = read_image(member, { "upload" => large.short_url })
+      meta = out[:structuredContent]
+      expect(meta[:resized]).to eq(true)
+      expect([meta[:width], meta[:height]].max).to be <= RobotMcp::Tools::ReadImage::MAX_SIDE
+      expect(out[:content].last[:type]).to eq("image")
+    end
+
+    it "refuses huge originals with a clear error" do
+      huge = Fabricate(:upload, filesize: 30.megabytes)
+      attach(huge, general_post)
+      expect { read_image(member, { "upload" => huge.short_url }) }.to raise_error(
+        DiscourseMcp::ToolError,
+        /prevelika/,
+      )
+    end
+
+    it "lists images and attachments when reading a topic" do
+      attach(image, general_post)
+      pdf = Fabricate(:upload, extension: "pdf", original_filename: "racun.pdf")
+      attach(pdf, general_post)
+      out = structured(call(RobotMcp::Tools::ReadTopic, member, { "topic_id" => general_topic.id }))
+      post = out[:posts].first
+      expect(post[:images]).to contain_exactly(
+        { upload: image.short_url, filename: "greska.png", width: 100, height: 50 },
+      )
+      expect(post[:attachments].map { |a| a[:filename] }).to eq(["racun.pdf"])
+    end
+  end
+
+  describe "team tasks" do
+    fab!(:colleague) { Fabricate(:user, refresh_auto_groups: true) }
+    fab!(:tasks) { Fabricate(:category, name: "IT-Tasks") }
+
+    before do
+      skip "discourse-assign is not installed" if !defined?(::Assignment)
+      it_group.add(colleague)
+      SiteSetting.robot_mcp_team_task_categories = tasks.id.to_s
+    end
+
+    def assign(topic, user)
+      Fabricate(
+        :topic_assignment,
+        topic: topic,
+        assigned_to: user,
+        assigned_by_user: member,
+        active: true,
+      )
+    end
+
+    def team_tasks(user, args = {})
+      structured(call(RobotMcp::Tools::TeamTasks, user, args))
+    end
+
+    it "lists topics assigned to the IT team and unassigned topics in task categories" do
+      assigned = Fabricate(:topic, category: general, title: "Printer u Mostaru ne radi")
+      Fabricate(:post, topic: assigned)
+      assign(assigned, colleague)
+      unassigned = Fabricate(:topic, category: tasks, title: "Kasa 971 se gasi sama")
+      Fabricate(:post, topic: unassigned)
+      elsewhere = Fabricate(:topic, category: general, title: "Nedodijeljena tema u opštem")
+      closed = Fabricate(:topic, category: tasks, title: "Zatvorena tema iz taskova", closed: true)
+      secret = Fabricate(:topic, category: hidden, title: "Skrivena dodijeljena tema")
+      assign(secret, colleague)
+
+      out = team_tasks(member)
+      ids = out[:tasks].map { |t| t[:topic_id] }
+      expect(ids).to include(assigned.id, unassigned.id)
+      expect(ids).not_to include(elsewhere.id, closed.id, secret.id)
+      row = out[:tasks].find { |t| t[:topic_id] == assigned.id }
+      expect(row[:assigned_to]).to eq([colleague.username])
+      expect(out[:tasks].find { |t| t[:topic_id] == unassigned.id }[:assigned_to]).to eq([])
+    end
+
+    it "filters by colleague and keywords" do
+      mine = Fabricate(:topic, category: general, title: "Mikrotik VPN za Ilidžu")
+      assign(mine, member)
+      theirs = Fabricate(:topic, category: general, title: "Printer u Mostaru ne radi")
+      assign(theirs, colleague)
+
+      ids = team_tasks(member, { "username" => colleague.username })[:tasks].map { |t| t[:topic_id] }
+      expect(ids).to eq([theirs.id])
+
+      ids = team_tasks(member, { "keywords" => "mikrotik" })[:tasks].map { |t| t[:topic_id] }
+      expect(ids).to eq([mine.id])
+    end
+
+    it "filters topics waiting on IT" do
+      waiting = Fabricate(:topic, category: general, title: "Korisnik čeka odgovor IT-a")
+      Fabricate(:post, topic: waiting, user: outsider)
+      waiting.update!(last_post_user_id: outsider.id)
+      assign(waiting, colleague)
+      answered = Fabricate(:topic, category: general, title: "IT je zadnji odgovorio ovdje")
+      Fabricate(:post, topic: answered, user: colleague)
+      answered.update!(last_post_user_id: colleague.id)
+      assign(answered, colleague)
+
+      ids = team_tasks(member, { "waiting_on_it" => true })[:tasks].map { |t| t[:topic_id] }
+      expect(ids).to include(waiting.id)
+      expect(ids).not_to include(answered.id)
+    end
+
+    it "refuses colleagues outside the IT team and users outside it" do
+      expect { team_tasks(member, { "username" => outsider.username }) }.to raise_error(
+        DiscourseMcp::ToolError,
+      )
+      expect { team_tasks(outsider) }.to raise_error(DiscourseMcp::ToolError)
     end
   end
 end

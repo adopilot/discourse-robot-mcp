@@ -7,6 +7,9 @@ plugins:
   robot_mcp_read_categories:
     type: category_list
     default: ""
+  robot_mcp_team_task_categories:
+    type: category_list
+    default: ""
   robot_mcp_allowed_groups:
     type: group_list
     list_type: compact

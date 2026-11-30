@@ -10,14 +10,16 @@ Na mjestu lozinke Claude ostavlja prazno mjesto za trezor (`[vault ask="naziv"]`
 
 | Alat | Šta radi |
 |---|---|
-| `robot_search` | Pretraga IT-Wiki i dozvoljenih IT kategorija |
-| `robot_read_topic` | Čitanje teme iz dozvoljenih kategorija |
+| `robot_search` | Pretraga svih tema koje korisnik vidi (ili samo `robot_mcp_read_categories` ako je podešeno) |
+| `robot_read_topic` | Čitanje teme; uz svaki post `images` i `attachments` (metapodaci priloga) |
+| `robot_read_image` | Slika (png, jpg, gif, webp) iz posta koji korisnik vidi, za screenshotove grešaka |
 | `robot_check_secrets` | Provjera nacrta na lozinke, ključeve i tokene |
 | `robot_wiki_create_topic` | Nova tema u IT-Wiki (odbija tekst sa tajnama) |
 | `robot_wiki_reply` | Dopuna postojeće teme u IT-Wiki (odbija tekst sa tajnama) |
 | prompt `robot.dokumentuj` | Obrazac i pravila za dokumentaciju |
 | `robot_my_tasks` | Moje otvorene, neriješene dodjele (kao `/latest?assigned=<korisnik>&solved=no&status=open`), zadnje javljane na vrhu |
-| `robot_task_context` | Prvi post i zadnji odgovori dodijeljene teme |
+| `robot_task_context` | Prvi post i zadnji odgovori dodijeljene teme, sa `images` i `attachments` |
+| `robot_team_tasks` | Samo čitanje: otvorene teme dodijeljene IT timu i nedodijeljene u `robot_mcp_team_task_categories` |
 | `robot_task_reply` | Odgovor u temu koja je trenutno dodijeljena korisniku (status, urađeno, sljedeći koraci, pitanje) |
 | prompt `robot.javi` | Tok i obrazac za „javi ovo na forum“ |
 | `robot_task_solve` | Označi post kao rješenje u mojoj temi (samo kad korisnik izričito kaže) |
@@ -40,6 +42,33 @@ Zatvaranje i prebacivanje se odbijaju bez `confirmed=true`, a prebaciti se može
 `robot_mcp_allowed_groups`. Prava foruma i dalje važe (guardian): ko ne može zatvoriti temu na forumu,
 ne može ni kroz Claude.
 
+## Slike iz postova (`robot_read_image`)
+
+`robot_read_topic` i `robot_task_context` uz svaki post vraćaju `images`, npr.:
+
+```json
+{ "post_id": 123, "post_number": 1, "images": [{ "upload": "upload://a1B2c3.png", "filename": "greska.png", "width": 1920, "height": 1080 }], "attachments": [] }
+```
+
+Claude zatim pozove `robot_read_image` sa `{"upload": "upload://a1B2c3.png", "post_id": 123}` i dobije sliku
+(MCP `content` tipa `image`) i kratke metapodatke (ime, dimenzije, veličina, `post_url`).
+
+Provjere:
+- samo članovi grupa iz `robot_mcp_allowed_groups`; najviše 30 slika u minuti po korisniku;
+- slika mora biti u postu koji korisnik vidi (Guardian), post i tema nisu obrisani, a ako je podešeno
+  `robot_mcp_read_categories`, post je u jednoj od tih kategorija; sa `post_id` mora biti baš taj post;
+- slike iz privatnih poruka samo uz scope `mcp:private-messages:read`; secure uploads prate pravila foruma;
+- samo png, jpg/jpeg, gif i webp; ostali prilozi (pdf, xlsx) se samo navode u `attachments`;
+- slika veća od 1568 px ili 3,5 MB se umanjuje (OptimizedImage, keširano). Original preko 20 MB se odbija
+  bez preuzimanja, a odgovor mora stati u `mcp_max_response_bytes` (zadano 5 MB, base64 je za trećinu veći).
+
+## Timski pregled (`robot_team_tasks`)
+
+Otvorene, neriješene teme dodijeljene bilo kome iz IT tima (ili grupi IT tima), plus nedodijeljene otvorene
+teme u kategorijama iz `robot_mcp_team_task_categories` (prazno = samo dodijeljene). Filteri: `username`,
+`keywords`, `waiting_on_it`, `inactive_days`, `include_unassigned`, `sort` (`recent`/`oldest`). Format je kao
+`robot_my_tasks`, uz `assigned_to`. Ništa ne mijenja i vidi samo teme koje prijavljeni korisnik smije vidjeti.
+
 Alate mogu koristiti samo članovi grupa iz `robot_mcp_allowed_groups`.
 
 ## Postavljanje
@@ -47,5 +76,5 @@ Alate mogu koristiti samo članovi grupa iz `robot_mcp_allowed_groups`.
 1. Instaliraj plugin (u `app.yml`: `git clone https://github.com/adopilot/discourse-robot-mcp.git`).
 2. Uključi `mcp_server_enabled` i `robot_mcp_enabled`, podesi kategorije i grupe.
 3. U Admin → MCP uključi `robot_*` alate i promptove (nakon nadogradnje i nove: `robot_task_solve`,
-   `robot_task_close`, `robot_task_reassign`, `robot.ocisti`), a grupi IT tima daj dozvole `mcp:content:read` i `mcp:content:write`.
+   `robot_task_close`, `robot_task_reassign`, `robot.ocisti`, a od v0.6 `robot_read_image` i `robot_team_tasks`), a grupi IT tima daj dozvole `mcp:content:read` i `mcp:content:write`.
 4. U Claudeu dodaj konektor `https://<forum>/mcp`. Svaki korisnik se jednom prijavi svojim forumskim nalogom.
