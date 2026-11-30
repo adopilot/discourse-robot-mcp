@@ -39,6 +39,7 @@ module ::RobotMcp
       5. Prije objave pozovi robot_check_secrets, pa korisniku pokaži cijeli nacrt i gdje ide
          (nova tema sa naslovom ili dopuna postojeće). Objavi tek kad korisnik potvrdi.
       6. Korisnička imena ne piši sa @ (to šalje obavijesti i poziva AI botove), osim ako korisnik to izričito traži.
+      7. Kad postovi koje čitaš imaju slike (polje images) bitne za posao, npr. screenshot greške ili šemu, pročitaj ih sa robot_read_image.
     TEXT
 
     REPORT_INSTRUCTIONS = <<~TEXT
@@ -54,6 +55,7 @@ module ::RobotMcp
          je korisnik zadnje javljao. Ako se jedna jasno poklapa sa poslom, predloži nju, inače ponudi 3-5 najbližih i pitaj.
          Ne pamti broj teme u svojoj memoriji ni u CLAUDE.md: dodjele se mijenjaju, uvijek ih provjeri kroz robot_my_tasks.
       3. Pozovi robot_task_context da vidiš zadatak (prvi post) i dokle se stiglo (zadnji odgovori).
+         Kad post ima slike (polje images) bitne za zadatak, npr. screenshot greške, pročitaj ih sa robot_read_image.
       4. Napiši kratak odgovor na bosanskom, prilagođen vrsti:
          - Status: **Status:** jedna rečenica, **Urađeno:** lista, **Sljedeće:** lista
          - Urađeno: šta je završeno i kako se provjerava
@@ -88,6 +90,10 @@ module ::RobotMcp
          jednu po jednu, i na kraju javi šta je urađeno, a šta nije uspjelo i zašto.
       6. Napomene pri zatvaranju piši kratko i ljubazno, bez lozinki, i bez @ spominjanja.
     TEXT
+
+    IMAGE_HINT =
+      "Uz svaki post vraća images (slike: upload, filename, width, height) i attachments (ostali prilozi, samo metapodaci). " \
+        "Kad su slike bitne za zadatak (greška, screenshot), pročitaj ih sa robot_read_image."
 
     REPORT_KINDS = %w[status uradjeno sljedeci_koraci pitanje].freeze
     ACTION_FIELD = "robot_mcp_action"
@@ -130,7 +136,7 @@ module ::RobotMcp
         "robot_read_topic",
         title: "Čitanje teme",
         description:
-          "Čita postove teme koju prijavljeni korisnik vidi na forumu (bez privatnih poruka).",
+          "Čita postove teme koju prijavljeni korisnik vidi na forumu (bez privatnih poruka). #{IMAGE_HINT}",
         implementation: ReadTopic,
         input_schema:
           object_schema(
@@ -149,6 +155,81 @@ module ::RobotMcp
           ),
         output_schema: ReadTopic::OUTPUT_SCHEMA,
         required_scopes: ReadTopic::REQUIRED_SCOPES,
+        annotations: READ_ONLY,
+      )
+
+      plugin.register_mcp_tool(
+        "robot_read_image",
+        title: "Čitanje slike iz posta",
+        description:
+          "Vraća sliku (png, jpg, gif, webp) iz posta koji prijavljeni korisnik vidi, da je možeš pogledati " \
+            "(npr. screenshot greške u tasku). upload je vrijednost iz polja images (\"upload://….png\") ili /uploads/… URL sa foruma; " \
+            "post_id je opcion. Velike slike se umanjuju na najviše 1568 px. Ostali prilozi (pdf, xlsx) se ne čitaju.",
+        implementation: ReadImage,
+        input_schema:
+          object_schema(
+            {
+              upload: {
+                type: "string",
+                minLength: 3,
+                maxLength: 1000,
+              },
+              post_id: {
+                type: "integer",
+                minimum: 1,
+              },
+            },
+            required: %w[upload],
+          ),
+        required_scopes: ReadImage::REQUIRED_SCOPES,
+        annotations: READ_ONLY,
+      )
+
+      plugin.register_mcp_tool(
+        "robot_team_tasks",
+        title: "Obaveze IT tima",
+        description:
+          "Pregled (samo čitanje) otvorenih, neriješenih tema dodijeljenih bilo kome iz IT tima, " \
+            "i nedodijeljenih tema u kategorijama iz postavke robot_mcp_team_task_categories. Jedan red po temi, " \
+            "kao robot_my_tasks, uz assigned_to. Filteri: username (samo dodjele tog kolege), keywords, " \
+            "waiting_on_it (true = zadnji je pisao neko izvan IT tima), inactive_days, sort. Ništa ne mijenja.",
+        implementation: TeamTasks,
+        input_schema:
+          object_schema(
+            {
+              username: {
+                type: "string",
+                minLength: 2,
+                maxLength: 60,
+              },
+              keywords: {
+                type: "string",
+                maxLength: 200,
+              },
+              waiting_on_it: {
+                type: "boolean",
+              },
+              inactive_days: {
+                type: "integer",
+                minimum: 1,
+                maximum: 3650,
+              },
+              include_unassigned: {
+                type: "boolean",
+              },
+              sort: {
+                type: "string",
+                enum: %w[recent oldest],
+              },
+              max_results: {
+                type: "integer",
+                minimum: 1,
+                maximum: 50,
+              },
+            },
+          ),
+        output_schema: TeamTasks::OUTPUT_SCHEMA,
+        required_scopes: TeamTasks::REQUIRED_SCOPES,
         annotations: READ_ONLY,
       )
 
@@ -346,7 +427,8 @@ module ::RobotMcp
         "robot_task_context",
         title: "Kontekst zadatka",
         description:
-          "Za temu dodijeljenu prijavljenom korisniku vraća prvi post (zadatak) i zadnjih nekoliko odgovora (dokle se stiglo).",
+          "Za temu dodijeljenu prijavljenom korisniku vraća prvi post (zadatak) i zadnjih nekoliko odgovora (dokle se stiglo). " \
+            "#{IMAGE_HINT}",
         implementation: TaskContext,
         input_schema:
           object_schema(
@@ -669,6 +751,49 @@ module ::RobotMcp
       text.length > limit ? "#{text[0, limit]}\n[… skraćeno]" : text
     end
 
+    # Uploads referenced by the post, split into images (readable with robot_read_image)
+    # and other attachments (metadata only). Expects posts loaded with includes(:uploads).
+    def post_files(post)
+      uploads = post.uploads.to_a.uniq(&:id)
+      images, others = uploads.partition { |upload| ReadImage.mime_type(upload) }
+      {
+        images:
+          images.map do |upload|
+            {
+              upload: upload.short_url,
+              filename: upload.original_filename,
+              width: upload.width,
+              height: upload.height,
+            }
+          end,
+        attachments:
+          others.map do |upload|
+            {
+              upload: upload.short_url,
+              filename: upload.original_filename,
+              filesize: upload.filesize,
+            }
+          end,
+      }
+    end
+
+    def keyword_words(keywords)
+      keywords.to_s.downcase.scan(/[\p{L}\p{N}_.-]{3,}/).uniq
+    end
+
+    def keyword_scores(topics, words)
+      return {} if words.blank?
+      first_posts = Post.where(topic_id: topics.map(&:id), post_number: 1).pluck(:topic_id, :raw).to_h
+      topics.to_h do |topic|
+        haystack = "#{topic.title} #{first_posts[topic.id]}".downcase
+        [topic.id, words.count { |word| haystack.include?(word) }]
+      end
+    end
+
+    def last_posters(topics)
+      User.where(id: topics.map(&:last_post_user_id).compact.uniq).index_by(&:id)
+    end
+
     module Search
       REQUIRED_SCOPES = [DiscourseMcp::Scopes::CONTENT_READ].freeze
       OUTPUT_SCHEMA =
@@ -730,6 +855,7 @@ module ::RobotMcp
             .posts
             .secured(request_context.guardian)
             .where(deleted_at: nil)
+            .includes(:uploads)
             .order(:post_number)
             .limit(arguments.fetch("max_posts", 50).to_i)
         length = 0
@@ -743,10 +869,12 @@ module ::RobotMcp
               next
             end
             {
+              post_id: post.id,
               post_number: post.post_number,
               username: post.username,
               created_at: post.created_at.iso8601,
               raw: post.raw,
+              **Tools.post_files(post),
             }
           end
         Tools.result(
@@ -760,6 +888,330 @@ module ::RobotMcp
           posts: rows,
           truncated: truncated,
         )
+      end
+    end
+
+    module ReadImage
+      REQUIRED_SCOPES = [DiscourseMcp::Scopes::CONTENT_READ].freeze
+      MIME_TYPES = {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+      }.freeze
+      PRIVATE_MESSAGES_READ = "mcp:private-messages:read"
+      # Longest side Claude uses at full detail; larger images are downsized to this.
+      MAX_SIDE = 1568
+      # Discourse caps the whole MCP response (mcp_max_response_bytes, 5 MB by default) and base64
+      # adds a third, so the image itself stays well under that.
+      MAX_IMAGE_BYTES = 3_500_000
+      # Originals above this are refused before anything is downloaded or resized.
+      MAX_ORIGINAL_BYTES = 20 * 1024 * 1024
+      RATE_LIMIT = 30
+      RATE_LIMIT_SECONDS = 60
+      CANDIDATE_POSTS = 50
+
+      def self.mime_type(upload)
+        MIME_TYPES[upload.extension.to_s.downcase.delete_prefix(".")]
+      end
+
+      def self.call(arguments:, request_context:)
+        user = Tools.ensure_member!(request_context)
+        rate_limit!(user)
+
+        upload = find_upload(arguments.fetch("upload"))
+        post = upload && visible_post(upload, arguments["post_id"], request_context)
+        if post.blank?
+          raise DiscourseMcp::ToolError,
+                "Slika nije pronađena u postu koji smiješ vidjeti. Koristi vrijednost upload iz polja images " \
+                  "(robot_read_topic ili robot_task_context) i, ako ga znaš, post_id."
+        end
+
+        mime = mime_type(upload)
+        if mime.nil?
+          raise DiscourseMcp::ToolError,
+                "Fajl #{upload.original_filename} nije slika; ovaj alat čita samo slike (png, jpg, gif, webp)."
+        end
+        if upload.filesize.to_i > MAX_ORIGINAL_BYTES
+          raise DiscourseMcp::ToolError,
+                "Slika #{upload.original_filename} je prevelika (#{upload.human_filesize}); " \
+                  "alat čita slike do #{MAX_ORIGINAL_BYTES / 1.megabyte} MB."
+        end
+
+        data, width, height, mime, resized = image_data(upload, mime)
+        meta = {
+          filename: upload.original_filename,
+          upload: upload.short_url,
+          mime_type: mime,
+          width: width,
+          height: height,
+          filesize: data.bytesize,
+          original_width: upload.width,
+          original_height: upload.height,
+          original_filesize: upload.filesize,
+          resized: resized,
+          post_id: post.id,
+          post_url: post.full_url,
+        }
+        result = {
+          content: [
+            { type: "text", text: JSON.generate(meta) },
+            { type: "image", data: Base64.strict_encode64(data), mimeType: mime },
+          ],
+          structuredContent: meta,
+          isError: false,
+        }
+        if !request_context.result_fits?(result)
+          raise DiscourseMcp::ToolError,
+                "Slika #{upload.original_filename} (#{data.bytesize / 1024} KB) je prevelika za odgovor MCP servera."
+        end
+        result
+      end
+
+      def self.rate_limit!(user)
+        RateLimiter.new(
+          user,
+          "robot_mcp_read_image",
+          RATE_LIMIT,
+          RATE_LIMIT_SECONDS,
+          apply_limit_to_staff: true,
+        ).performed!
+      rescue RateLimiter::LimitExceeded => e
+        raise DiscourseMcp::ToolError,
+              "Previše slika u kratkom vremenu (najviše #{RATE_LIMIT} u minuti). Pokušaj ponovo za #{e.available_in} s."
+      end
+
+      # "upload://<base62>.png" (as in the post raw), "/uploads/short-url/<base62>.png",
+      # or an original upload URL from the forum (/uploads/…/original/…, /secure-uploads/…, full URL).
+      def self.find_upload(reference)
+        reference = reference.to_s.strip
+        sha1 =
+          if reference.start_with?("upload://")
+            Upload.sha1_from_short_url(reference)
+          elsif reference.include?("/uploads/short-url/")
+            Upload.sha1_from_short_path(reference)
+          elsif reference.match?(/\A[a-zA-Z0-9]+(\.[a-zA-Z0-9]+)?\z/)
+            Upload.sha1_from_short_url(reference)
+          end
+        return Upload.find_by(sha1: sha1) if sha1.present?
+        Upload.get_from_url(reference) if reference.include?("/")
+      end
+
+      # A live post referencing the upload that the user may see: not deleted, topic not deleted,
+      # inside robot_mcp_read_categories when that is set, and a private message only with the
+      # mcp:private-messages:read scope. With post_id it must be exactly that post.
+      def self.visible_post(upload, post_id, request_context)
+        guardian = request_context.guardian
+        return nil if upload.secure? && !guardian.can_see_upload?(upload)
+
+        category_ids = Tools.read_category_ids
+        private_messages = request_context.has_scopes?(PRIVATE_MESSAGES_READ)
+        posts =
+          Post
+            .joins(:upload_references)
+            .where(upload_references: { upload_id: upload.id })
+            .where(deleted_at: nil)
+            .includes(:topic)
+            .order(:id)
+        posts = posts.where(id: post_id.to_i) if post_id.present?
+        posts
+          .limit(CANDIDATE_POSTS)
+          .find do |post|
+            topic = post.topic
+            next false if topic.blank? || topic.deleted_at.present?
+            if topic.private_message?
+              next false if !private_messages
+            elsif category_ids && !category_ids.include?(topic.category_id)
+              next false
+            end
+            guardian.can_see?(post)
+          end
+      end
+
+      # Returns [bytes, width, height, mime, resized]. Small images go out as they are; anything
+      # larger than MAX_SIDE or MAX_IMAGE_BYTES is downsized through OptimizedImage (cached thumbnail).
+      def self.image_data(upload, mime)
+        width = upload.width.to_i
+        height = upload.height.to_i
+        small_enough = upload.filesize.to_i <= MAX_IMAGE_BYTES
+        if small_enough && (width.zero? || height.zero? || [width, height].max <= MAX_SIDE)
+          return read_file(upload, upload), width, height, mime, false
+        end
+        if width.zero? || height.zero?
+          raise DiscourseMcp::ToolError,
+                "Slika #{upload.original_filename} (#{upload.human_filesize}) je prevelika, a dimenzije nisu poznate pa se ne može umanjiti."
+        end
+
+        scale = [MAX_SIDE.to_f / [width, height].max, 1.0].min
+        target_width = [(width * scale).round, 1].max
+        target_height = [(height * scale).round, 1].max
+        optimized = OptimizedImage.create_for(upload, target_width, target_height)
+        if optimized.blank?
+          raise DiscourseMcp::ToolError,
+                "Slika #{upload.original_filename} (#{upload.human_filesize}, #{width}x#{height}) je prevelika i nije je bilo moguće umanjiti."
+        end
+        data = read_file(optimized, upload)
+        if data.bytesize > MAX_IMAGE_BYTES
+          raise DiscourseMcp::ToolError,
+                "Slika #{upload.original_filename} je i umanjena prevelika (#{data.bytesize / 1024} KB)."
+        end
+        optimized_mime = MIME_TYPES[optimized.extension.to_s.downcase.delete_prefix(".")] || mime
+        [data, optimized.width, optimized.height, optimized_mime, true]
+      end
+
+      # Discourse.store handles the local store and S3 (secure uploads through a signed URL).
+      def self.read_file(object, upload)
+        path = Discourse.store.download(object)
+        if path.blank? || !File.file?(path)
+          raise DiscourseMcp::ToolError,
+                "Fajl slike #{upload.original_filename} nije dostupan na serveru."
+        end
+        if File.size(path) > MAX_ORIGINAL_BYTES
+          raise DiscourseMcp::ToolError, "Slika #{upload.original_filename} je prevelika."
+        end
+        File.binread(path)
+      end
+    end
+
+    module TeamTasks
+      REQUIRED_SCOPES = [DiscourseMcp::Scopes::CONTENT_READ].freeze
+      OUTPUT_SCHEMA =
+        DiscourseMcp::OutputSchema.object(
+          tasks: DiscourseMcp::OutputSchema::OBJECT_ARRAY,
+          total_open: DiscourseMcp::OutputSchema::INTEGER,
+          matching: DiscourseMcp::OutputSchema::INTEGER,
+        )
+      MAX_TOPICS = 1000
+
+      def self.call(arguments:, request_context:)
+        Tools.ensure_member!(request_context)
+        if !defined?(::Assignment)
+          raise DiscourseMcp::ToolError, "Plugin discourse-assign nije uključen."
+        end
+        guardian = request_context.guardian
+        group_ids = SiteSetting.robot_mcp_allowed_groups_map
+
+        user_ids =
+          if arguments["username"].present?
+            target = User.find_by_username(arguments["username"].to_s.delete_prefix("@"))
+            if !Tools.it_member?(target)
+              raise DiscourseMcp::ToolError,
+                    "Korisnik #{arguments["username"]} nije član IT tima. Pregled je samo za dodjele IT tima."
+            end
+            [target.id]
+          else
+            User
+              .joins(:group_users)
+              .where(group_users: { group_id: group_ids })
+              .distinct
+              .pluck(:id)
+          end
+
+        assignments = Assignment.where(active: true)
+        team_assignments =
+          assignments.where(assigned_to_type: "User", assigned_to_id: user_ids)
+        if arguments["username"].blank?
+          team_assignments =
+            team_assignments.or(assignments.where(assigned_to_type: "Group", assigned_to_id: group_ids))
+        end
+        assigned_rows = team_assignments.pluck(:topic_id, :assigned_to_type, :assigned_to_id)
+
+        open_topics =
+          Topic
+            .listable_topics
+            .secured(guardian)
+            .where(closed: false, archived: false, deleted_at: nil)
+        if defined?(::DiscourseSolved)
+          open_topics =
+            open_topics.where(
+              "topics.id NOT IN (SELECT topic_id FROM discourse_solved_solved_topics)",
+            )
+        end
+
+        scope = open_topics.where(id: assigned_rows.map(&:first).uniq)
+        category_ids = team_category_ids
+        if arguments["username"].blank? && arguments["include_unassigned"] != false &&
+             category_ids.present?
+          scope =
+            scope.or(
+              open_topics.where(category_id: category_ids).where.not(
+                id: assignments.where.not(topic_id: nil).select(:topic_id),
+              ),
+            )
+        end
+
+        topics =
+          scope
+            .includes(:category)
+            .order(bumped_at: :desc)
+            .limit(MAX_TOPICS)
+            .to_a
+            .select { |topic| guardian.can_see?(topic) }
+        total = topics.size
+        assigned_to = assignee_names(assigned_rows)
+
+        words = Tools.keyword_words(arguments["keywords"])
+        score = Tools.keyword_scores(topics, words)
+        topics = topics.select { |topic| score[topic.id].to_i > 0 } if words.present?
+
+        if (days = arguments["inactive_days"].to_i) > 0
+          cutoff = days.days.ago
+          topics = topics.select { |topic| (topic.bumped_at || topic.created_at) < cutoff }
+        end
+
+        posters = Tools.last_posters(topics)
+        waiting = ->(topic) do
+          poster = posters[topic.last_post_user_id]
+          poster.present? && !Tools.it_member?(poster)
+        end
+        if [true, false].include?(arguments["waiting_on_it"])
+          topics = topics.select { |topic| waiting.call(topic) == arguments["waiting_on_it"] }
+        end
+
+        topics =
+          if arguments["sort"] == "oldest"
+            topics.sort_by { |topic| (topic.bumped_at || topic.created_at).to_f }
+          else
+            topics.sort_by do |topic|
+              [-score[topic.id].to_i, -(topic.bumped_at || topic.created_at).to_f]
+            end
+          end
+        shown = topics.first(arguments.fetch("max_results", 20).to_i)
+
+        Tools.result(
+          tasks:
+            shown.map do |topic|
+              {
+                topic_id: topic.id,
+                title: topic.title,
+                category: topic.category&.name,
+                assigned_to: assigned_to[topic.id] || [],
+                last_activity: topic.bumped_at&.to_date&.iso8601,
+                posts_count: topic.posts_count,
+                last_poster: posters[topic.last_post_user_id]&.username,
+                waiting_on_it: waiting.call(topic),
+                url: "#{Discourse.base_url}#{topic.relative_url}",
+              }
+            end,
+          total_open: total,
+          matching: topics.size,
+        )
+      end
+
+      def self.team_category_ids
+        SiteSetting.robot_mcp_team_task_categories.to_s.split("|").map(&:to_i) - [0]
+      end
+
+      def self.assignee_names(rows)
+        users =
+          User.where(id: rows.select { |r| r[1] == "User" }.map(&:last)).pluck(:id, :username).to_h
+        groups =
+          Group.where(id: rows.select { |r| r[1] == "Group" }.map(&:last)).pluck(:id, :name).to_h
+        rows.each_with_object({}) do |(topic_id, type, id), names|
+          name = type == "Group" ? groups[id] : users[id]
+          (names[topic_id] ||= []) << name if name && !names[topic_id]&.include?(name)
+        end
       end
     end
 
@@ -976,17 +1428,19 @@ module ::RobotMcp
       def self.call(arguments:, request_context:)
         Tools.ensure_member!(request_context)
         topic = Tools.find_assigned_topic!(arguments.fetch("topic_id"), request_context)
-        posts = topic.posts.secured(request_context.guardian).where(deleted_at: nil)
+        posts = topic.posts.secured(request_context.guardian).where(deleted_at: nil).includes(:uploads)
         first = posts.find_by(post_number: 1)
         last_count = arguments.fetch("last_posts", 5).to_i
         last =
           posts.where.not(post_number: 1).order(post_number: :desc).limit(last_count).to_a.reverse
         row = ->(post, limit) do
           {
+            post_id: post.id,
             post_number: post.post_number,
             username: post.username,
             created_at: post.created_at.iso8601,
             raw: Tools.truncate(post.raw, limit),
+            **Tools.post_files(post),
           }
         end
         Tools.result(
