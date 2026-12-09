@@ -71,6 +71,17 @@ teme u kategorijama iz `robot_mcp_team_task_categories` (prazno = samo dodijelje
 
 Alate mogu koristiti samo članovi grupa iz `robot_mcp_allowed_groups`.
 
+## Ko pita: `X-Robot-User` za vanjske MCP servere (v0.7)
+
+Discourse AI botu se može dodati vanjski MCP server (Admin → AI → MCP), ali Discourse tom serveru šalje
+samo jedno fiksno zaglavlje za prijavu, isto za sve korisnike. Za servere čiji ID stoji u
+`robot_mcp_user_header_servers` plugin uz svaki poziv alata dodaje zaglavlje `X-Robot-User` sa forumskim
+korisničkim imenom osobe kojoj bot odgovara, pa servis zna ko pita (npr. za audit log).
+
+- Zaglavlje ide samo navedenim serverima, nikad drugima.
+- Health check i sinhronizacija alata idu bez zaglavlja (tada nema korisnika).
+- Ako se korisnik ne zna ili ime nije `[A-Za-z0-9_.-]{1,60}`, poziv alata se ne šalje (fail-closed).
+
 ## Postavljanje
 
 1. Instaliraj plugin (u `app.yml`: `git clone https://github.com/adopilot/discourse-robot-mcp.git`).

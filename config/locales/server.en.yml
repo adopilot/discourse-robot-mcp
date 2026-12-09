@@ -5,4 +5,5 @@ en:
     robot_mcp_read_categories: "Limit robot_search and robot_read_topic to these categories (plus the wiki category). Leave empty to allow everything the logged-in user can see (private messages are never included). robot_reply and robot_create_topic follow the user's normal forum permissions."
     robot_mcp_team_task_categories: "Categories (e.g. IT-Tasks, IT-Podrška) whose open, unassigned topics robot_team_tasks also lists next to the topics assigned to the IT team. Leave empty to list only assigned topics."
     robot_mcp_allowed_groups: "Groups whose members may use the Robot MCP tools."
+    robot_mcp_user_header_servers: "IDs of Discourse AI MCP servers (Admin > AI > MCP) that receive the X-Robot-User header with the forum username of the person the bot is answering. Used by the ERP MCP service (Robot Analitičar) for its audit log. Calls without a known user are not sent."
     robot_mcp_erp_task_url: "ERP form for logging time on a forum post (same as the post-menu button). The tools append url, user, topicId, postId and postNumber. Empty disables the link."
