@@ -6,4 +6,5 @@ en:
     robot_mcp_team_task_categories: "Categories (e.g. IT-Tasks, IT-Podrška) whose open, unassigned topics robot_team_tasks also lists next to the topics assigned to the IT team. Leave empty to list only assigned topics."
     robot_mcp_allowed_groups: "Groups whose members may use the Robot MCP tools."
     robot_mcp_user_header_servers: "IDs of Discourse AI MCP servers (Admin > AI > MCP) that receive the X-Robot-User header with the forum username of the person the bot is answering. Used by the ERP MCP service (Robot Analitičar) for its audit log. Calls without a known user are not sent."
+    robot_mcp_cache_1h_llm_ids: "IDs of Discourse AI LLM models (Admin > AI > LLMs, Anthropic only) whose prompt cache uses a 1-hour TTL instead of 5 minutes. Cache writes then cost 2x base input (instead of 1.25x); set the model's cache write cost accordingly. Empty = Discourse AI default."
     robot_mcp_erp_task_url: "ERP form for logging time on a forum post (same as the post-menu button). The tools append url, user, topicId, postId and postNumber. Empty disables the link."

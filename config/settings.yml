@@ -19,5 +19,9 @@ plugins:
     type: list
     list_type: compact
     default: ""
+  robot_mcp_cache_1h_llm_ids:
+    type: list
+    list_type: compact
+    default: ""
   robot_mcp_erp_task_url:
     default: "http://olderp.robot.ba/ipPref/Task"
