@@ -2,7 +2,7 @@
 
 # name: discourse-robot-mcp
 # about: MCP alati za IT tim: dokumentacija u IT-Wiki, javljanje, rješavanje, zatvaranje i prebacivanje dodijeljenih tema, timski pregled obaveza i čitanje slika iz postova kroz Claude, bez lozinki
-# version: 0.7.0
+# version: 0.7.1
 # authors: adopilot
 # url: https://github.com/adopilot/discourse-robot-mcp
 
@@ -22,4 +22,8 @@ after_initialize do
   # X-Robot-User prema ERP MCP servisu (Robot Analitičar): ko pita, za audit na servisu.
   require_relative "lib/robot_mcp/erp_user_header"
   RobotMcp::ErpUserHeader.install!
+
+  # 1-satni keš prompta za odabrane Anthropic modele (Robot Analitičar).
+  require_relative "lib/robot_mcp/anthropic_cache_ttl"
+  RobotMcp::AnthropicCacheTtl.install!
 end
