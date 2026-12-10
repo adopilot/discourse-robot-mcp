@@ -8,3 +8,17 @@ en:
     robot_mcp_user_header_servers: "IDs of Discourse AI MCP servers (Admin > AI > MCP) that receive the X-Robot-User header with the forum username of the person the bot is answering. Used by the ERP MCP service (Robot Analitičar) for its audit log. Calls without a known user are not sent."
     robot_mcp_cache_1h_llm_ids: "IDs of Discourse AI LLM models (Admin > AI > LLMs, Anthropic only) whose prompt cache uses a 1-hour TTL instead of 5 minutes. Cache writes then cost 2x base input (instead of 1.25x); set the model's cache write cost accordingly. Empty = Discourse AI default."
     robot_mcp_erp_task_url: "ERP form for logging time on a forum post (same as the post-menu button). The tools append url, user, topicId, postId and postNumber. Empty disables the link."
+  discourse_ai:
+    ai_bot:
+      tool_summary:
+        forum_nacrt: "Nacrt objave na forumu"
+        forum_objavi: "Objava na forumu"
+        prilog_procitaj: "Čitanje priloga"
+      tool_help:
+        forum_nacrt: "Priprema nacrt teme, odgovora ili privatne poruke u ime korisnika; ništa ne objavljuje"
+        forum_objavi: "Objavljuje nacrt tek kad ga korisnik potvrdi"
+        prilog_procitaj: "Čita PDF, Excel ili CSV priložen u ovom razgovoru"
+      tool_description:
+        forum_nacrt: "Nacrt: %{vrsta}"
+        forum_objavi: "Objava nacrta %{nacrt_id}"
+        prilog_procitaj: "Prilog: %{prilog}"
