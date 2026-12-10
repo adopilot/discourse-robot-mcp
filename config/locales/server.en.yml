@@ -14,11 +14,14 @@ en:
         forum_nacrt: "Nacrt objave na forumu"
         forum_objavi: "Objava na forumu"
         prilog_procitaj: "Čitanje priloga"
+        robot_prilozi_izvoz: "Prilaganje Excel izvoza"
       tool_help:
         forum_nacrt: "Priprema nacrt teme, odgovora ili privatne poruke u ime korisnika; ništa ne objavljuje"
         forum_objavi: "Objavljuje nacrt tek kad ga korisnik potvrdi"
         prilog_procitaj: "Čita PDF, Excel ili CSV priložen u ovom razgovoru"
+        robot_prilozi_izvoz: "Preuzima Excel izvoz sa ERP MCP servisa i daje link vidljiv samo učesnicima razgovora"
       tool_description:
         forum_nacrt: "Nacrt: %{vrsta}"
         forum_objavi: "Objava nacrta %{nacrt_id}"
         prilog_procitaj: "Prilog: %{prilog}"
+        robot_prilozi_izvoz: "Izvoz %{izvozId}"

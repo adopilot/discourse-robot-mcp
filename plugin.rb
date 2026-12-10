@@ -2,7 +2,7 @@
 
 # name: discourse-robot-mcp
 # about: MCP alati za IT tim: dokumentacija u IT-Wiki, javljanje, rješavanje, zatvaranje i prebacivanje dodijeljenih tema, timski pregled obaveza i čitanje slika iz postova kroz Claude, bez lozinki
-# version: 0.8.0
+# version: 0.9.0
 # authors: adopilot
 # url: https://github.com/adopilot/discourse-robot-mcp
 
@@ -31,5 +31,12 @@ after_initialize do
   if defined?(::DiscourseAi) && ::DiscourseAi.respond_to?(:register_tools)
     require_relative "lib/robot_mcp/ai_forum_tools"
     RobotMcp::AiForumTools.install!(self)
+
+    # Izvoz iz ERP MCP servisa (erp_izvoz) kao link iza prijave (v0.9).
+    require_relative "lib/robot_mcp/erp_izvoz"
+    DiscourseAi.register_tools([RobotMcp::ErpIzvoz::RobotPriloziIzvoz], plugin: self)
+    Discourse::Application.routes.append do
+      get "/robot-mcp/izvoz/:token" => "robot_mcp/erp_izvoz/izvoz#show", :constraints => { token: /[A-Za-z0-9_-]{22}/ }
+    end
   end
 end
