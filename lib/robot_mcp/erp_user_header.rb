@@ -46,7 +46,10 @@ module ::RobotMcp
           )
         end
 
-        ::RobotMcp::ErpUserHeader.with_user(username) { super }
+        result = ::RobotMcp::ErpUserHeader.with_user(username) { super }
+        # erp_izvoz: zapamti izvozId za ovaj razgovor (robot_prilozi_izvoz prihvata samo takve).
+        ::RobotMcp::ErpIzvoz.remember!(self, context, result) if defined?(::RobotMcp::ErpIzvoz)
+        result
       end
     end
 
