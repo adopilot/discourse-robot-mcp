@@ -103,7 +103,7 @@ module ::RobotMcp
           description:
             "Pripremi NACRT objave na forumu u ime korisnika s kojim razgovaraš: nova tema, odgovor u postojeću " \
               "temu ili nova privatna poruka kolegama. Ništa ne objavljuje. Poslije poziva pokaži korisniku " \
-              "naslov, tekst, gdje ide i ko će to vidjeti, i zamoli ga da napiše \"objavi\" ako se slaže. Tek " \
+              "naslov, tekst, gdje ide i ko će to vidjeti, i zamoli ga da napiše \"da, objavi to\" ako se slaže (forum ne prima poruku kraću od 10 znakova, pa samo \"objavi\" ne prolazi). Tek " \
               "kad korisnik u NOVOJ poruci potvrdi, pozovi forum_objavi s istim nacrt_id. Za spominjanje kolege " \
               "u tekstu piši @korisnickoime.",
           parameters: [
@@ -156,7 +156,7 @@ module ::RobotMcp
           status: "nacrt",
           nacrt_id: id,
           sljedeci_korak:
-            "Pokaži korisniku nacrt (gdje ide, ko vidi, naslov, tekst) i traži da napiše \"objavi\". Ne zovi forum_objavi prije njegove nove poruke.",
+            "Pokaži korisniku nacrt (gdje ide, ko vidi, naslov, tekst) i traži da napiše \"da, objavi to\" (samo \"objavi\" je prekratko za forum). Ne zovi forum_objavi prije njegove nove poruke.",
         )
       end
 
@@ -243,7 +243,7 @@ module ::RobotMcp
           name: name,
           description:
             "Objavi nacrt napravljen alatom forum_nacrt. Zovi SAMO kad je korisnik u novoj poruci, poslije " \
-              "nacrta, potvrdio objavu (npr. \"objavi\", \"pošalji\", \"da\"). Plugin to provjerava i odbija " \
+              "nacrta, potvrdio objavu (npr. \"da, objavi to\", \"objavi molim te\"). Plugin to provjerava i odbija " \
               "objavu bez potvrde. Ako korisnik traži izmjene, napravi novi nacrt.",
           parameters: [
             { name: "nacrt_id", description: "nacrt_id iz forum_nacrt", type: "string", required: true },
@@ -267,7 +267,7 @@ module ::RobotMcp
 
         unless confirmed?(draft)
           return error_response(
-            "Korisnik nije potvrdio objavu. Pokaži mu nacrt i traži da u novoj poruci napiše \"objavi\".",
+            "Korisnik nije potvrdio objavu. Pokaži mu nacrt i traži da u novoj poruci napiše \"da, objavi to\".",
           )
         end
 
