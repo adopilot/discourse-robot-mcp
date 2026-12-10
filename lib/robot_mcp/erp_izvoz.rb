@@ -263,7 +263,9 @@ module ::RobotMcp
         link = "#{Discourse.base_path}/robot-mcp/izvoz/#{record[:token]}"
         {
           status: "prilozeno",
-          link: "[#{file[:filename]}](#{link})",
+          # "|attachment" daje klasu attachment: forum tada link otvara direktno sa servera,
+          # a ne kroz rutiranje u pregledniku (koje ne zna ovu rutu i pokaže 404).
+          link: "[#{file[:filename]}|attachment](#{link})",
           fajl: file[:filename],
           broj_redova: record[:broj_redova],
           odsjeceno: record[:odsjeceno],
