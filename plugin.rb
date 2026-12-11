@@ -2,7 +2,7 @@
 
 # name: discourse-robot-mcp
 # about: MCP alati za IT tim: dokumentacija u IT-Wiki, javljanje, rješavanje, zatvaranje i prebacivanje dodijeljenih tema, timski pregled obaveza i čitanje slika iz postova kroz Claude, bez lozinki
-# version: 0.10.0
+# version: 0.11.0
 # authors: adopilot
 # url: https://github.com/adopilot/discourse-robot-mcp
 
@@ -26,6 +26,10 @@ after_initialize do
   # 1-satni keš prompta za odabrane Anthropic modele (Robot Analitičar).
   require_relative "lib/robot_mcp/anthropic_cache_ttl"
   RobotMcp::AnthropicCacheTtl.install!
+
+  # {robot_korisnik} u promptu agenta = korisnikovo privatno uputstvo iz profila (v0.11).
+  require_relative "lib/robot_mcp/ai_user_prompt"
+  RobotMcp::AiUserPrompt.install!
 
   # Zatvaranje PM-a s botom N sati poslije zadnjeg posta (v0.10).
   require_relative "lib/robot_mcp/bot_pm_autoclose"
