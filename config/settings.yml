@@ -32,5 +32,9 @@ plugins:
     type: list
     list_type: compact
     default: ""
+  robot_mcp_user_prompt_field_id:
+    type: integer
+    default: 0
+    min: 0
   robot_mcp_erp_task_url:
     default: "http://olderp.robot.ba/ipPref/Task"
