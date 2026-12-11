@@ -7,6 +7,8 @@ en:
     robot_mcp_allowed_groups: "Groups whose members may use the Robot MCP tools."
     robot_mcp_user_header_servers: "IDs of Discourse AI MCP servers (Admin > AI > MCP) that receive the X-Robot-User header with the forum username of the person the bot is answering. Used by the ERP MCP service (Robot Analitičar) for its audit log. Calls without a known user are not sent."
     robot_mcp_cache_1h_llm_ids: "IDs of Discourse AI LLM models (Admin > AI > LLMs, Anthropic only) whose prompt cache uses a 1-hour TTL instead of 5 minutes. Cache writes then cost 2x base input (instead of 1.25x); set the model's cache write cost accordingly. Empty = Discourse AI default."
+    robot_mcp_bot_pm_autoclose_hours: "Close private messages with the AI bots listed below this many hours after the LAST post (each new post moves the timer). 0 = off."
+    robot_mcp_bot_pm_autoclose_bots: "Usernames of AI bot users whose private messages get the close timer (e.g. Robot_Analiticar_bot)."
     robot_mcp_erp_task_url: "ERP form for logging time on a forum post (same as the post-menu button). The tools append url, user, topicId, postId and postNumber. Empty disables the link."
   discourse_ai:
     ai_bot:

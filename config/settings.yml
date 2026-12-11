@@ -23,5 +23,14 @@ plugins:
     type: list
     list_type: compact
     default: ""
+  robot_mcp_bot_pm_autoclose_hours:
+    type: integer
+    default: 0
+    min: 0
+    max: 720
+  robot_mcp_bot_pm_autoclose_bots:
+    type: list
+    list_type: compact
+    default: ""
   robot_mcp_erp_task_url:
     default: "http://olderp.robot.ba/ipPref/Task"
