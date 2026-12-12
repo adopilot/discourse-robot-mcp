@@ -10,6 +10,10 @@ en:
     robot_mcp_bot_pm_autoclose_hours: "Close private messages with the AI bots listed below this many hours after the LAST post (each new post moves the timer). 0 = off."
     robot_mcp_bot_pm_autoclose_bots: "Usernames of AI bot users whose private messages get the close timer (e.g. Robot_Analiticar_bot)."
     robot_mcp_user_prompt_field_id: "ID of a private user field (textarea) with the user's own instructions for the AI bot. The placeholder {robot_korisnik} in an AI agent's system prompt is replaced with it for the asking user. 0 = off."
+    robot_mcp_news_topic_id: "Topic whose replies (#2 onwards, written by staff) are news about the AI bot. The placeholder {robot_novosti} in an AI agent's system prompt lists news the user has not heard yet, only in the first reply of a new private conversation. 0 = off."
+    robot_mcp_news_max_mentions: "How many separate conversations the bot may mention the same news item to the same user."
+    robot_mcp_news_per_conversation: "At most this many news items in one conversation."
+    robot_mcp_news_max_age_days: "News older than this many days is no longer offered. 0 = no limit."
     robot_mcp_erp_task_url: "ERP form for logging time on a forum post (same as the post-menu button). The tools append url, user, topicId, postId and postNumber. Empty disables the link."
   discourse_ai:
     ai_bot:
