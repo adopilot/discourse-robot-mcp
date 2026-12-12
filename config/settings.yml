@@ -36,5 +36,24 @@ plugins:
     type: integer
     default: 0
     min: 0
+  robot_mcp_news_topic_id:
+    type: integer
+    default: 0
+    min: 0
+  robot_mcp_news_max_mentions:
+    type: integer
+    default: 2
+    min: 0
+    max: 10
+  robot_mcp_news_per_conversation:
+    type: integer
+    default: 2
+    min: 0
+    max: 5
+  robot_mcp_news_max_age_days:
+    type: integer
+    default: 60
+    min: 0
+    max: 3650
   robot_mcp_erp_task_url:
     default: "http://olderp.robot.ba/ipPref/Task"
