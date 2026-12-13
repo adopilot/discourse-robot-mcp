@@ -2,7 +2,7 @@
 
 # name: discourse-robot-mcp
 # about: MCP alati za IT tim: dokumentacija u IT-Wiki, javljanje, rješavanje, zatvaranje i prebacivanje dodijeljenih tema, timski pregled obaveza i čitanje slika iz postova kroz Claude, bez lozinki
-# version: 0.12.0
+# version: 0.13.0
 # authors: adopilot
 # url: https://github.com/adopilot/discourse-robot-mcp
 
@@ -41,6 +41,10 @@ after_initialize do
   # Zatvaranje PM-a s botom N sati poslije zadnjeg posta (v0.10).
   require_relative "lib/robot_mcp/bot_pm_autoclose"
   RobotMcp::BotPmAutoclose.install!(self)
+
+  # Istekao razgovor s botom: provjera pri nastavku, bez tajmera i obavijesti (v0.13).
+  require_relative "lib/robot_mcp/bot_pm_expiry"
+  RobotMcp::BotPmExpiry.install!
 
   # Alati za AI agente: objava na forumu uz potvrdu korisnika i čitanje priloga (v0.8).
   if defined?(::DiscourseAi) && ::DiscourseAi.respond_to?(:register_tools)

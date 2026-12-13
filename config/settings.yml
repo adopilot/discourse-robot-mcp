@@ -32,6 +32,19 @@ plugins:
     type: list
     list_type: compact
     default: ""
+  robot_mcp_bot_pm_expiry_hours:
+    type: integer
+    default: 0
+    min: 0
+    max: 720
+  robot_mcp_bot_pm_expiry_bots:
+    type: list
+    list_type: compact
+    default: ""
+  robot_mcp_bot_pm_expiry_message:
+    type: string
+    default: ""
+    textarea: true
   robot_mcp_user_prompt_field_id:
     type: integer
     default: 0
