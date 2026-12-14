@@ -2,7 +2,7 @@
 
 # name: discourse-robot-mcp
 # about: MCP alati za IT tim: dokumentacija u IT-Wiki, javljanje, rješavanje, zatvaranje i prebacivanje dodijeljenih tema, timski pregled obaveza i čitanje slika iz postova kroz Claude, bez lozinki
-# version: 0.14.0
+# version: 0.15.0
 # authors: adopilot
 # url: https://github.com/adopilot/discourse-robot-mcp
 
@@ -45,6 +45,10 @@ after_initialize do
   # Istekao razgovor s botom: provjera pri nastavku, bez tajmera i obavijesti (v0.13).
   require_relative "lib/robot_mcp/bot_pm_expiry"
   RobotMcp::BotPmExpiry.install!
+
+  # Linkovi na Excel izvoz uvijek dobiju klasu "attachment" (lijevi klik radi) (v0.15).
+  require_relative "lib/robot_mcp/izvoz_link_class"
+  RobotMcp::IzvozLinkClass.install!(self)
 
   # Alati za AI agente: objava na forumu uz potvrdu korisnika i čitanje priloga (v0.8).
   if defined?(::DiscourseAi) && ::DiscourseAi.respond_to?(:register_tools)
