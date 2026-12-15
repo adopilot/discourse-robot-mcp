@@ -4,7 +4,8 @@
 #
 # Jedna forum tema = lista novosti; svaka objava od #2 nadalje (autor iz staffa) je jedna novost.
 # Placeholder {robot_novosti} u system promptu agenta daje novosti koje korisnik još nije čuo
-# (ili treba podsjetnik), ali SAMO dok bot odgovara na prvu poruku PM razgovora (post #1).
+# (ili treba podsjetnik). Ponuda se slaže uz prvu poruku PM razgovora, a od v0.20 se isti tekst vraća u svim
+# porukama tog razgovora (system prompt se ne mijenja, pa keš historije ostaje).
 #
 # Evidencija (PluginStore, plugin "robot_mcp_novosti"):
 #   "u<user_id>"  => { "<post_id>" => [topic_id, ...] }   u kojim razgovorima je novost spomenuta
@@ -66,15 +67,23 @@ module RobotMcp
         .first(per_conversation)
     end
 
+    # v0.20: ista ponuda se prikazuje u SVIM porukama razgovora (ne samo u prvoj), da se system prompt
+    # ne mijenja usred razgovora (promjena poništava keš historije). Bilješka niže govori modelu da
+    # novosti doda samo jednom.
+    REPEAT_NOTE = "(Ova ponuda ostaje ista u cijelom razgovoru. Dio \"💡 Usput, novo:\" dodaj samo na kraju " \
+                  "PRVOG odgovora u ovom razgovoru; ako si ga već napisao u ranijem odgovoru, NE ponavljaj ga.)"
+
     def render(items)
       return EMPTY_TEXT if items.empty?
-      items
-        .map do |p, n|
-          kind = n.zero? ? "prvi put" : "podsjetnik, već spomenuto #{n}x"
-          "[Novost ##{p.post_number}, #{kind}, objavljeno #{p.created_at.to_date.strftime("%d.%m.%Y")}]\n" \
-            "#{p.raw.to_s.strip[0, MAX_CHARS]}"
-        end
-        .join("\n\n")
+      body =
+        items
+          .map do |p, n|
+            kind = n.zero? ? "prvi put" : "podsjetnik, već spomenuto #{n}x"
+            "[Novost ##{p.post_number}, #{kind}, objavljeno #{p.created_at.to_date.strftime("%d.%m.%Y")}]\n" \
+              "#{p.raw.to_s.strip[0, MAX_CHARS]}"
+          end
+          .join("\n\n")
+      "#{REPEAT_NOTE}\n\n#{body}"
     end
 
     # Poziva se iz BotContext#lookup_template_param.
@@ -83,14 +92,14 @@ module RobotMcp
       user = context.user
       return EMPTY_TEXT if user.nil? || user.id.to_i <= 0 || context.post_id.blank?
       post = ::Post.find_by(id: context.post_id)
-      # Samo odgovor na prvu poruku PM razgovora.
-      return EMPTY_TEXT if post.nil? || post.post_number != 1 || !post.topic&.private_message?
+      return EMPTY_TEXT if post.nil? || !post.topic&.private_message?
       return EMPTY_TEXT if post.topic_id == topic_id
 
       key = "o#{post.topic_id}"
       offer = ::PluginStore.get(STORE, key)
       if offer.is_a?(Hash) && offer["user_id"] == user.id
-        # Isti razgovor (npr. više LLM poziva u jednom odgovoru): ista ponuda.
+        # Isti razgovor (više LLM poziva ili kasnije poruke): isti tekst, da prompt ostane identičan.
+        return offer["text"] if offer["text"].present?
         log = user_log(user.id)
         items =
           ::Post
@@ -100,9 +109,15 @@ module RobotMcp
         return render(items)
       end
 
+      # Nova ponuda samo uz prvu poruku PM razgovora.
+      return EMPTY_TEXT if post.post_number != 1
+
       items = pending_for(user)
-      ::PluginStore.set(STORE, key, { "user_id" => user.id, "ids" => items.map { |p, _| p.id } }) if items.any?
-      render(items)
+      text = render(items)
+      if items.any?
+        ::PluginStore.set(STORE, key, { "user_id" => user.id, "ids" => items.map { |p, _| p.id }, "text" => text })
+      end
+      text
     end
 
     def bot_user?(user)
