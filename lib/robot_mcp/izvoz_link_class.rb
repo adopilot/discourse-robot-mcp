@@ -30,6 +30,9 @@ module RobotMcp
         # v0.17: ukloni target/rel koje je dodala v0.16 (davali su dupli download).
         a.remove_attribute("target")
         a.remove_attribute("rel")
+        # v0.18: interceptClick bi inace uradio DiscourseURL.routeTo (Ember ruta = 404 stranica
+        # poslije downloada). data-auto-route ga preskace; click-track (attachment) radi puni zahtjev.
+        a["data-auto-route"] = "true"
       end
       doc
     end
