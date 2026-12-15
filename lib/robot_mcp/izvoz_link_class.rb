@@ -6,7 +6,9 @@
 # otvara kroz klijentski router (lijevi klik = 404), a "otvori u novom tabu" radi. Linkovi sa klasom
 # "attachment" idu kroz click-track i puni zahtjev prema serveru (v0.9.1). Bot ponekad sam napiše
 # običan markdown link bez "|attachment"; zato klasu dodajemo pri obradi svakog posta.
-# Link se otvara u novom tabu (target=_blank), pa razgovor ostaje otvoren.
+# v0.17: BEZ target=_blank. Discourse za a.attachment[target=_blank] sam radi window.open, a
+# discourse-topic ignorise povratnu vrijednost (nema preventDefault), pa browser otvori jos jedan
+# tab = dva downloada. Bez targeta radi redirectTo (puni zahtjev), a download ne napusta stranicu.
 module RobotMcp
   module IzvozLinkClass
     PREFIX = "/robot-mcp/izvoz/"
@@ -25,10 +27,9 @@ module RobotMcp
       doc.css("a[href^=\"#{PREFIX}\"]").each do |a|
         classes = a["class"].to_s.split
         a["class"] = (classes + ["attachment"]).uniq.join(" ") unless classes.include?("attachment")
-        # v0.16: novi tab, da korisnik ne napusti razgovor (na mobitelu "back" je inače nužan).
-        # Discourse click-track za link sa target="_blank" radi window.open umjesto redirectTo.
-        a["target"] = "_blank"
-        a["rel"] = "noopener noreferrer"
+        # v0.17: ukloni target/rel koje je dodala v0.16 (davali su dupli download).
+        a.remove_attribute("target")
+        a.remove_attribute("rel")
       end
       doc
     end
